@@ -178,7 +178,7 @@ export class XuanGuBaoNewsView {
   }
 
   getAiConfig(): AiConfig {
-    const cfgKey = 'data-lens.aiConfig';
+    const cfgKey = 'leek-fund.aiConfig';
     const config = workspace.getConfiguration();
     const result = config.get(cfgKey, {
       apiKey: '',
@@ -189,7 +189,7 @@ export class XuanGuBaoNewsView {
   }
 
   updateAiConfig(aiConfig: AiConfig, cb?: Function) {
-    const cfgKey = 'data-lens.aiConfig';
+    const cfgKey = 'leek-fund.aiConfig';
     const config = workspace.getConfiguration();
     config.update(cfgKey, aiConfig, true).then(() => {
       console.log('AI配置更新成功');

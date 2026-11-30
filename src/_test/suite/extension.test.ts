@@ -7,6 +7,7 @@ import {
 	calculateEma,
 	calculateZhiXingTrendLines,
 } from '../../shared/trendLines';
+import { resolveUsPremarketPreviousClose } from '../../shared/usQuote';
 // import * as myExtension from '../../extension';
 
 suite('Extension Test Suite', () => {
@@ -32,5 +33,13 @@ suite('Extension Test Suite', () => {
 
 	test('does not publish a yellow line without 114 closes', () => {
 		assert.equal(calculateZhiXingTrendLines(Array(113).fill(10)).yellowLine, null);
+	});
+
+	test('uses the regular close when SINA premarket previous close is zero', () => {
+		assert.equal(resolveUsPremarketPreviousClose('85.3600', '0.0000'), '85.3600');
+	});
+
+	test('prefers SINA premarket previous close when available', () => {
+		assert.equal(resolveUsPremarketPreviousClose('292.1100', '292.1100'), '292.1100');
 	});
 });

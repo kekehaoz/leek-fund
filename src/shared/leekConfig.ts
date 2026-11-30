@@ -9,7 +9,7 @@ import { clean, uniq, events } from './utils';
 import { compact, flattenDeep } from 'lodash';
 
 export class BaseConfig {
-  private static resolveConfigKey(key: string): string {
+  protected static resolveConfigKey(key: string): string {
     return key.replace(/^data-lens\./, 'leek-fund.');
   }
 
@@ -178,7 +178,7 @@ export class LeekFundConfig extends BaseConfig {
     const origin = this.getGlobalConfigArray(cfgKey);
     let codes = typeof list === 'string' ? list.split(',') : list;
     let newCodes = uniq(compact(flattenDeep(origin).concat(codes))) as string[];
-    config.update(cfgKey, newCodes, true).then(() => {
+    config.update(this.resolveConfigKey(cfgKey), newCodes, true).then(() => {
       window.showInformationMessage(`板块指数 Successfully add.`);
       if (cb && typeof cb === 'function') {
         cb(codes, newCodes);
@@ -221,7 +221,7 @@ export class LeekFundConfig extends BaseConfig {
       }
       return code;
     });
-    config.update(cfgKey, newCodes, true).then(() => {
+    config.update(this.resolveConfigKey(cfgKey), newCodes, true).then(() => {
       window.showInformationMessage(`Stock Successfully add.`);
       if (cb && typeof cb === 'function') {
         cb(codes, newCodes);

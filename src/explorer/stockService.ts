@@ -22,6 +22,7 @@ import { getTencentHKStockData, searchStockList } from '../shared/tencentStock';
 import { fetchRecentQfqTradeDataForAi } from '../shared/aiStockHistoryData';
 import { fetchSinaSectors } from '../shared/sinaSector';
 import { calculateZhiXingTrendLines } from '../shared/trendLines';
+import { resolveUsPremarketPreviousClose } from '../shared/usQuote';
 
 function formatSignedFlowAmount(value: unknown): string {
   const amount = Number(value);
@@ -604,10 +605,7 @@ export default class StockService extends LeekService {
                 if (Number(params[21]) !== 0) {
                   price = params[21]; // 盘前价格
                 }
-                // 兼容纳指等无盘前价格的情况
-                if (Number(params[35]) !== 0) {
-                  yestclose = params[35]; // 新一天盘前时昨日收盘价
-                }
+                yestclose = resolveUsPremarketPreviousClose(params[1], params[35]);
               } else if (isUsrAfterMarket) {
                 // 兼容纳指等无盘后价格的情况
                 if (Number(params[21]) !== 0) {
