@@ -32,6 +32,7 @@ export class LeekTreeItem extends TreeItem {
       updown,
       volume,
       amount = 0,
+      marketSession = '',
       earnings,
       // priceDate,
       time,
@@ -310,7 +311,9 @@ export class LeekTreeItem extends TreeItem {
       } else if (isFuture) {
         this.tooltip = `【今日行情】${name} ${code}\n 涨跌：${updown}   百分比：${_percent}%\n 最高：${high}   最低：${low}\n 今开：${open}   昨结：${yestclose}\n 成交量：${volume}   成交额：${amount}`;
       } else {
-        this.tooltip = `【今日行情】${labelText}${typeText}${symbolText}\n 涨跌：${updown}   百分比：${_percent}%\n 最高：${high}   最低：${low}\n 今开：${open}   昨收：${yestclose}${
+        this.tooltip = `【${
+          marketSession || '今日行情'
+        }】${labelText}${typeText}${symbolText}\n 涨跌：${updown}   百分比：${_percent}%\n 最高：${high}   最低：${low}\n 今开：${open}   昨收：${yestclose}${
           afterPrice ? `\n 盘后：${afterPrice}   涨跌幅：${afterPercent}%` : ''
         }${
           heldAmount ? `\n 成本：${heldPrice}   持仓：${heldAmount}` : ''

@@ -7,6 +7,7 @@ import globalState from '../globalState';
 import { LeekFundConfig } from './leekConfig';
 import { LeekTreeItem } from './leekTreeItem';
 import { SortType, StockCategory } from './typed';
+import { isUsMarketOpen, US_MARKET_TIMEZONE } from './usQuote';
 import momentTz = require('moment-timezone');
 
 const stockTimes = allStockTimes();
@@ -291,6 +292,19 @@ export const isStockTime = () => {
   const delay = 5;
 
   for (let i = 0; i < markets.length; i++) {
+    if (markets[i] === StockCategory.US) {
+      const easternTime = momentTz().tz(US_MARKET_TIMEZONE);
+      if (
+        isUsMarketOpen(
+          easternTime,
+          (tradeDate) => !isHoliday(StockCategory.US, US_MARKET_TIMEZONE, tradeDate)
+        )
+      ) {
+        return true;
+      }
+      continue;
+    }
+
     let stockTime = stockTimes.get(markets[i]);
     if (!stockTime || stockTime.span.length < 2 || isHoliday(markets[i], stockTime.tz)) {
       continue;
@@ -357,7 +371,7 @@ export function allStockTimes(): Map<string, { tz: string; span: Array<number> }
   let stocks = new Map<string, { tz: string; span: Array<number> }>();
   stocks.set(StockCategory.A, { tz: 'Asia/Shanghai', span: [9, 15] });
   stocks.set(StockCategory.HK, { tz: 'Asia/Hong_Kong', span: [9, 16] });
-  stocks.set(StockCategory.US, { tz: 'America/New_York', span: [4, 20] });
+  stocks.set(StockCategory.US, { tz: US_MARKET_TIMEZONE, span: [21, 20] });
   stocks.set(StockCategory.Future, { tz: 'Asia/Shanghai', span: [21, 15] });
   stocks.set(StockCategory.OverseaFuture, { tz: 'Asia/Shanghai', span: [9, 7] });
   // 日经 / KOSPI / 台指：覆盖东京时区交易时段
@@ -432,8 +446,12 @@ export function timezoneDate(timezone: number): Date {
   return nydate;
 }
 
-export function isHoliday(market: string, tz: string): boolean {
-  const date = momentTz().tz(tz);
+export function isHoliday(
+  market: string,
+  tz: string,
+  time: momentTz.Moment = momentTz()
+): boolean {
+  const date = time.clone().tz(tz);
 
   const holidays = allHolidays();
   if (isWeekend(date) || holidays.get(market)?.includes(date.format('YYYYMMDD'))) {

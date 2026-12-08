@@ -7,7 +7,14 @@ import {
 	calculateEma,
 	calculateZhiXingTrendLines,
 } from '../../shared/trendLines';
-import { resolveUsPremarketPreviousClose } from '../../shared/usQuote';
+import {
+	getUsMarketSession,
+	getUsMarketTradeDate,
+	isUsMarketOpen,
+	resolveUsExtendedPrice,
+	resolveUsPremarketPreviousClose,
+} from '../../shared/usQuote';
+import momentTz = require('moment-timezone');
 // import * as myExtension from '../../extension';
 
 suite('Extension Test Suite', () => {
@@ -41,5 +48,45 @@ suite('Extension Test Suite', () => {
 
 	test('prefers SINA premarket previous close when available', () => {
 		assert.equal(resolveUsPremarketPreviousClose('292.1100', '292.1100'), '292.1100');
+	});
+
+	test('uses extended prices during the new US overnight session', () => {
+		assert.equal(resolveUsExtendedPrice('349.4600', '348.5600'), '348.5600');
+		assert.equal(resolveUsExtendedPrice('23826.0357', '0.0000'), '23826.0357');
+	});
+
+	test('classifies the US 23/5 sessions and maintenance window', () => {
+		const at = (value: string) => momentTz.tz(value, 'America/New_York');
+		assert.equal(getUsMarketSession(at('2026-12-06 20:59')), 'closed');
+		assert.equal(getUsMarketSession(at('2026-12-06 21:00')), 'overnight');
+		assert.equal(getUsMarketSession(at('2026-12-07 03:59')), 'overnight');
+		assert.equal(getUsMarketSession(at('2026-12-07 04:00')), 'premarket');
+		assert.equal(getUsMarketSession(at('2026-12-07 20:00')), 'maintenance');
+		assert.equal(getUsMarketSession(at('2026-12-07 21:00')), 'overnight');
+		assert.equal(getUsMarketSession(at('2026-12-11 21:00')), 'closed');
+	});
+
+	test('assigns US overnight quotes to the next trade date', () => {
+		const time = momentTz.tz('2026-12-07 22:30', 'America/New_York');
+		assert.equal(getUsMarketTradeDate(time).format('YYYY-MM-DD'), '2026-12-08');
+		assert.equal(
+			getUsMarketTradeDate(momentTz.tz('2026-12-08 03:30', 'America/New_York')).format(
+				'YYYY-MM-DD'
+			),
+			'2026-12-08'
+		);
+	});
+
+	test('checks the overnight session against its next trade date', () => {
+		const sundayTime = momentTz.tz('2026-12-06 21:00', 'America/New_York');
+		assert.equal(isUsMarketOpen(sundayTime), true);
+		assert.equal(
+			isUsMarketOpen(sundayTime, (tradeDate) => tradeDate.format('YYYY-MM-DD') !== '2026-12-07'),
+			false
+		);
+		assert.equal(
+			isUsMarketOpen(momentTz.tz('2026-12-07 20:30', 'America/New_York')),
+			false
+		);
 	});
 });

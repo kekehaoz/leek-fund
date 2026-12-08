@@ -4,12 +4,13 @@ import { ExtensionContext, QuickPickItem, window } from 'vscode';
 import globalState from '../globalState';
 import { LeekTreeItem } from '../shared/leekTreeItem';
 import { executeStocksRemind } from '../shared/remindNotification';
-import { HeldData, TreeItemType } from '../shared/typed';
+import { HeldData, StockCategory, TreeItemType } from '../shared/typed';
 import {
   calcFixedPriceNumber,
   events,
   formatDate,
   formatNumber,
+  isHoliday,
   randHeader,
   sortData,
 } from '../shared/utils';
@@ -22,7 +23,15 @@ import { getTencentHKStockData, searchStockList } from '../shared/tencentStock';
 import { fetchRecentQfqTradeDataForAi } from '../shared/aiStockHistoryData';
 import { fetchSinaSectors } from '../shared/sinaSector';
 import { calculateZhiXingTrendLines } from '../shared/trendLines';
-import { resolveUsPremarketPreviousClose } from '../shared/usQuote';
+import {
+  getUsMarketSession,
+  getUsMarketSessionLabel,
+  getUsMarketTradeDate,
+  isUsMarketOpen,
+  resolveUsExtendedPrice,
+  resolveUsPremarketPreviousClose,
+  US_MARKET_TIMEZONE,
+} from '../shared/usQuote';
 
 function formatSignedFlowAmount(value: unknown): string {
   const amount = Number(value);
@@ -239,7 +248,7 @@ export default class StockService extends LeekService {
   private getMaCalendarToday(stockCode: string): string {
     const lower = stockCode.toLowerCase();
     if (lower.startsWith('usr_')) {
-      return momentTz().tz('America/New_York').format('YYYY-MM-DD');
+      return getUsMarketTradeDate(momentTz()).format('YYYY-MM-DD');
     }
     if (lower.startsWith('hk')) {
       return momentTz().tz('Asia/Hong_Kong').format('YYYY-MM-DD');
@@ -292,8 +301,8 @@ export default class StockService extends LeekService {
     const stockCode = String(stockItem.code || '').toLowerCase();
     if (stockCode.startsWith('usr_')) {
       // 新浪美股行情时间为北京时间，换算成美东日期再比较
-      const nyDate = momentTz(timeStr, 'Asia/Shanghai').tz('America/New_York').format('YYYY-MM-DD');
-      return nyDate === marketToday;
+      const nyTime = momentTz(timeStr, 'Asia/Shanghai').tz('America/New_York');
+      return getUsMarketTradeDate(nyTime).format('YYYY-MM-DD') === marketToday;
     }
     return timeStr.slice(0, 10).replace(/\//g, '-') === marketToday;
   }
@@ -465,22 +474,16 @@ export default class StockService extends LeekService {
           };
         } = globalState.stockPrice;
 
-        const estTime = momentTz().tz('America/New_York');
-        // 判断美东时间的时间是否在4:00AM到9:30AM之间
-        const isUsrPreMarket = estTime.isBetween(
-          estTime.clone().set({ hour: 4, minute: 0, second: 0, millisecond: 0 }),
-          estTime.clone().set({ hour: 9, minute: 30, second: 0, millisecond: 0 })
-        );
-        // 判断美东时间的时间是否在9:30AM到4:00PM之间
-        const isUsrMainMarket = estTime.isBetween(
-          estTime.clone().set({ hour: 9, minute: 30, second: 0, millisecond: 0 }),
-          estTime.clone().set({ hour: 16, minute: 0, second: 0, millisecond: 0 })
-        );
-        // 判断美东时间的时间是否在4:00PM到8:00PM之间
-        const isUsrAfterMarket = estTime.isBetween(
-          estTime.clone().set({ hour: 16, minute: 0, second: 0, millisecond: 0 }),
-          estTime.clone().set({ hour: 20, minute: 0, second: 0, millisecond: 0 })
-        );
+        const usMarketTime = momentTz();
+        const currentUsMarketSession = getUsMarketSession(usMarketTime);
+        const isUsTradingDate = (tradeDate: momentTz.Moment) =>
+          !isHoliday(StockCategory.US, US_MARKET_TIMEZONE, tradeDate);
+        const usMarketTradeDate = getUsMarketTradeDate(usMarketTime);
+        const usMarketSession =
+          isUsMarketOpen(usMarketTime, isUsTradingDate) ||
+          (currentUsMarketSession === 'maintenance' && isUsTradingDate(usMarketTradeDate))
+            ? currentUsMarketSession
+            : 'closed';
 
         for (let i = 0; i < splitData.length - 1; i++) {
           let code = splitData[i].split('="')[0].split('var hq_str_')[1];
@@ -586,7 +589,7 @@ export default class StockService extends LeekService {
               // 212.1900,86.6000,188919320,189303100,4837505430000,
               // 13 14 15 16 17 18 19 20
               // 3.54,56.130000,0.00,0.00,0.01,0.00,24347000000,69,
-              // 21 盘前最新价 22 盘前涨跌幅 23 盘前涨跌 24 美东时间 25 昨日美东收盘时间 26 昨日收盘价
+              // 21 盘外/夜盘最新价 22 盘外涨跌幅 23 盘外涨跌 24 美东时间 25 昨日美东收盘时间 26 昨日收盘价
               // 197.6300,-0.53,-1.06,Nov 05 04:27AM EST,Nov 04 04:00PM EST,206.8800,
               // 27 28 29 30 31 32 33 34 35 新一天盘前时昨日收盘价
               // 388870,1,2025,37901854538.6275,198.4000,196.5900,76916423.7300,197.1100,198.6900";
@@ -595,31 +598,24 @@ export default class StockService extends LeekService {
               let open = params[5];
               let yestclose = params[26];
               let price = params[1];
+              const extendedPrice = params[21];
               let afterPrice: any = '';
               let afterPercent = '';
-              if (isUsrMainMarket) {
+              if (usMarketSession === 'regular') {
                 price = params[1]; // 盘中价格
                 yestclose = params[26]; // 昨收盘
-              } else if (isUsrPreMarket) {
-                // 兼容纳指等无盘前价格的情况
-                if (Number(params[21]) !== 0) {
-                  price = params[21]; // 盘前价格
-                }
+              } else if (
+                usMarketSession === 'premarket' ||
+                usMarketSession === 'afterhours' ||
+                usMarketSession === 'overnight'
+              ) {
+                price = resolveUsExtendedPrice(params[1], extendedPrice);
                 yestclose = resolveUsPremarketPreviousClose(params[1], params[35]);
-              } else if (isUsrAfterMarket) {
-                // 兼容纳指等无盘后价格的情况
-                if (Number(params[21]) !== 0) {
-                  price = params[21]; // 盘后价格
-                }
-                // 兼容纳指等无盘后价格的情况
-                if (Number(params[1]) !== 0) {
-                  yestclose = params[1]; // 盘后的收盘价为盘中价
-                }
               } else {
-                // 夜盘时间取盘后价格
-                if (Number(params[21]) !== 0) {
-                  afterPrice = params[21]; // 盘后价格
-                  afterPercent = params[22]; // 盘后涨跌幅
+                // 非交易时段保留常规收盘价，并在 tooltip 展示最后的盘外价格
+                if (Number(extendedPrice) !== 0) {
+                  afterPrice = extendedPrice;
+                  afterPercent = params[22];
                 }
               }
               let high = params[6];
@@ -644,6 +640,7 @@ export default class StockService extends LeekService {
                 amount: '接口无数据',
                 time: params[3],
                 percent: '',
+                marketSession: getUsMarketSessionLabel(usMarketSession),
                 afterPrice: afterPrice ? formatNumber(afterPrice, fixedNumber, false) : '',
                 afterPercent: afterPercent,
                 ...heldData,

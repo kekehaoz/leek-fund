@@ -66,6 +66,7 @@ export interface FundInfo {
   price?: string; // 当前价格
   volume?: string; // 成交量
   amount?: string | number; // 成交额
+  marketSession?: string; // 当前行情所属交易时段
   earnings?: number; // 盈亏
   earningPercent?: number; // 盈亏率
   afterPrice?: string; // 盘后价格
