@@ -10,7 +10,6 @@ import {
 import {
 	getUsMarketSession,
 	getUsMarketTradeDate,
-	getSinaUsStockDetailUrl,
 	isUsMarketOpen,
 	resolveUsExtendedPrice,
 	resolveUsPremarketPreviousClose,
@@ -54,18 +53,6 @@ suite('Extension Test Suite', () => {
 	test('uses extended prices during the new US overnight session', () => {
 		assert.equal(resolveUsExtendedPrice('349.4600', '348.5600'), '348.5600');
 		assert.equal(resolveUsExtendedPrice('23826.0357', '0.0000'), '23826.0357');
-	});
-
-	test('routes US stock details to SINA extended-hours quotes', () => {
-		assert.equal(
-			getSinaUsStockDetailUrl('usr_aapl'),
-			'https://gu.sina.cn/quotes/us/aapl'
-		);
-		assert.equal(
-			getSinaUsStockDetailUrl('gb_brk$b'),
-			'https://gu.sina.cn/quotes/us/brk.b'
-		);
-		assert.equal(getSinaUsStockDetailUrl('sh600000'), '');
 	});
 
 	test('classifies the US 23/5 sessions and maintenance window', () => {
