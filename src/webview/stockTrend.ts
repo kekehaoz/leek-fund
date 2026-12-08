@@ -3,6 +3,7 @@ import ReusedWebviewPanel from './ReusedWebviewPanel';
 import stockTrendPic from './stockTrendPic';
 import globalState from '../globalState';
 import { getEastMoneyHost } from './proxyService/proxyConfig';
+import { getSinaUsStockDetailUrl } from '../shared/usQuote';
 
 function stockTrend(code: string, name: string, stockCode: string) {
   if (['0dji', '0ixic', '0inx'].includes(code)) {
@@ -12,6 +13,7 @@ function stockTrend(code: string, name: string, stockCode: string) {
     return stockTrendPic(code, name, stockCode);
   }
   stockCode = stockCode.toLowerCase();
+  const sinaUsStockDetailUrl = getSinaUsStockDetailUrl(stockCode);
   let market = '1';
   if (stockCode.indexOf('hk') === 0) {
     market = '116';
@@ -25,10 +27,12 @@ function stockTrend(code: string, name: string, stockCode: string) {
   }
 
   let mcid = market + '.' + code.substr(1);
-  let url = `${getEastMoneyHost()}/basic/full.html?mcid=${mcid}`;
+  let url =
+    sinaUsStockDetailUrl || `${getEastMoneyHost()}/basic/full.html?mcid=${mcid}`;
 
   if (!!globalState.kLineChartSwitch) {
     if (
+      !sinaUsStockDetailUrl &&
       (market === '1' || market === '0') &&
       stockCode.indexOf('sh000') !== 0 &&
       stockCode.indexOf('sz399') !== 0

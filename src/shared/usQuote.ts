@@ -2,6 +2,15 @@ import momentTz = require('moment-timezone');
 
 export const US_MARKET_TIMEZONE = 'America/New_York';
 
+export function getSinaUsStockDetailUrl(stockCode: string): string {
+  const symbolMatch = stockCode.toLowerCase().match(/^(?:usr_|gb_)(.+)$/);
+  if (!symbolMatch) {
+    return '';
+  }
+  const symbol = symbolMatch[1].replace(/\$/g, '.');
+  return `https://gu.sina.cn/quotes/us/${encodeURIComponent(symbol)}`;
+}
+
 export type UsMarketSession =
   | 'overnight'
   | 'premarket'
