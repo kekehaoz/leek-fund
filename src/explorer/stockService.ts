@@ -32,6 +32,16 @@ import {
   resolveUsPremarketPreviousClose,
   US_MARKET_TIMEZONE,
 } from '../shared/usQuote';
+import {
+  parseSinaGlobalIndexQuote,
+  resolveSinaGlobalIndex,
+  searchSinaGlobalIndexes,
+} from '../shared/sinaGlobalIndex';
+import {
+  parseSinaGlobalBondQuote,
+  resolveSinaGlobalBond,
+  searchSinaGlobalBonds,
+} from '../shared/sinaGlobalBond';
 
 function formatSignedFlowAmount(value: unknown): string {
   const amount = Number(value);
@@ -46,19 +56,6 @@ function formatSignedFlowPercent(value: unknown): string {
   if (!Number.isFinite(percent)) return '--';
   return `${percent > 0 ? '+' : ''}${percent.toFixed(2)}%`;
 }
-
-const UNAVAILABLE_OVERSEA_INDEX_NAMES: Record<string, string> = {
-  N225: '日经225',
-  KS11: '韩国KOSPI',
-  TWII: '台湾加权',
-};
-
-const UNAVAILABLE_BOND_NAMES: Record<string, string> = {
-  US2Y: '美国2年期国债',
-  US5Y: '美国5年期国债',
-  US10Y: '美国10年期国债',
-  US30Y: '美国30年期国债',
-};
 
 export default class StockService extends LeekService {
   public stockList: Array<LeekTreeItem> = [];
@@ -99,9 +96,13 @@ export default class StockService extends LeekService {
    */
   getSelfSelected() {
     const s =
-      'sh000001,sh000300,sh000016,sh000688,usr_ixic,usr_dji,usr_inx,nf_IF0,nf_IH0,nf_IC0,nf_IM0,hf_OIL,hf_CHA50CFD';
+      'sh000001,sh000300,sh000016,sh000688,usr_ixic,usr_dji,usr_inx,nf_IF0,nf_IH0,nf_IC0,nf_IM0,hf_OIL,hf_CHA50CFD,hf_NQ';
     const maps = s.split(',');
-    return this.stockList.filter((item) => !maps.includes(item.info.code));
+    return this.stockList.filter(
+      (item) =>
+        !maps.includes(item.info.code) &&
+        !/^(oi_|bond_)/.test(item.info.code)
+    );
   }
 
   async getToken(): Promise<string> {
@@ -130,8 +131,8 @@ export default class StockService extends LeekService {
     let stockCodes = codes.map(transFuture);
     const hkCodes: Array<string> = []; // 港股单独请求腾讯港股数据源
     const sectorCodes: Array<string> = []; // 板块指数单独请求东方财富数据源
-    const overseaIndexCodes: Array<string> = []; // 海外指数单独请求东方财富数据源
-    const bondCodes: Array<string> = []; // 美债收益率单独请求东方财富数据源
+    const overseaIndexCodes: Array<string> = []; // 海外指数单独请求新浪数据源
+    const bondCodes: Array<string> = []; // 美债收益率单独请求新浪数据源
     stockCodes = stockCodes.filter((code) => {
       if (code.startsWith('hk')) {
         hkCodes.push('hk' + code.substring(2).toUpperCase()); // 港股去掉'hk'并转为大写，适配腾讯港股接口
@@ -981,51 +982,35 @@ export default class StockService extends LeekService {
           headers: randHeader(),
         });
         const text = futureResponse.data.slice(18, -2);
-        if (text === '') {
-          return result;
-        }
-        const tempArr = text.split(';');
-        Log.info(tempArr);
+        if (text !== '') {
+          const tempArr = text.split(';');
+          Log.info(tempArr);
 
-        tempArr.forEach((item: string) => {
-          const arr = item.split(',');
-          let code = arr[3];
-          let market = arr[1];
-          code = code.toUpperCase();
-          // 国内交易所
-          if (market === '85' || market === '88') {
-            code = 'nf_' + code;
-          } else if (market === '86') {
-            // 海外交易所
-            code = 'hf_' + code;
-          }
-          // if (code.substr(0, 2) === 'of') {
-          // 修改lof以及etf的前缀，防止被过滤
-          // http://www.csisc.cn/zbscbzw/cpbmjj/201212/f3263ab61f7c4dba8461ebbd9d0c6755.shtml
-          // 在上海证券交易所挂牌的证券投资基金使用50～59开头6位数字编码，在深圳证券交易所挂牌的证券投资基金使用15～19开头6位数字编码。
-          // code = code.replace(/^(of)(5[0-9])/g, 'sh$2').replace(/^(of)(1[5-9])/g, 'sz$2');
-          // }
-
-          // 期货 suggest 请求返回的 code 小写开头改为大写
-
-          // if (code === 'hkhsi' || code === 'hkhscei' || isFuture) {
-          //   code = code.toUpperCase().replace('HK', 'hk');
-          // }
-
-          // 过滤多余的 us. 开头的股干扰
-          // if ((STOCK_TYPE.includes(code.substr(0, 2)) && !code.startsWith('us.')) || isFuture) {
-          result.push({
-            label: `${code} | ${arr[4]}`,
-            description: arr[7] && arr[7].replace(/"/g, ''),
+          tempArr.forEach((item: string) => {
+            const arr = item.split(',');
+            let code = arr[3];
+            const market = arr[1];
+            code = code.toUpperCase();
+            // 国内交易所
+            if (market === '85' || market === '88') {
+              code = 'nf_' + code;
+            } else if (market === '86') {
+              // 海外交易所
+              code = 'hf_' + code;
+            }
+            result.push({
+              label: `${code} | ${arr[4]}`,
+              description: arr[7] && arr[7].replace(/"/g, ''),
+            });
           });
-          // }
-        });
-        return result;
+        }
       } catch (err) {
         Log.info(futureUrl);
         console.error(err);
-        return [{ label: '期货查询失败，请重试' }];
       }
+      const oiSuggest = await this.getOverseaIndexSuggestList(searchText);
+      result.push(...oiSuggest);
+      return result.length ? result : [{ label: '期货查询失败，请重试' }];
     } else {
       // 改为腾讯数据源
       try {
@@ -1140,63 +1125,87 @@ export default class StockService extends LeekService {
     return unavailable;
   }
 
-  // 海外指数数据获取（日经 / KOSPI / 台指等）
+  // 海外指数数据获取（日经 / KOSPI / 台指 / 纳斯达克100等）
   async getOverseaIndexData(codes: string[]): Promise<LeekTreeItem[]> {
     if (!codes || codes.length === 0) return [];
-    const stockList: LeekTreeItem[] = [];
-
     try {
-      const eastmoneyData = await this.fetchEastmoneyUlist(
-        codes.map((c) => `100.${c.replace('oi_', '').toUpperCase()}`)
+      const quoteCodes = Array.from(
+        new Set(
+          codes
+            .map((code) => resolveSinaGlobalIndex(code)?.quoteCode)
+            .filter((code): code is string => Boolean(code))
+        )
       );
-      if (eastmoneyData && eastmoneyData.length > 0) {
-        eastmoneyData.forEach((item: any) => {
-          const symbol = item.f12;
-          const code = `oi_${symbol}`;
-          globalState.overseaIndexCount += 1;
-
-          const stockItem: any = {
+      if (quoteCodes.length === 0) {
+        throw new Error('No supported Sina global index codes');
+      }
+      const response = await Axios.get(
+        `https://hq.sinajs.cn/list=${quoteCodes.join(',')}`,
+        {
+          responseType: 'arraybuffer',
+          transformResponse: [(data) => decode(data, 'GB18030')],
+          headers: {
+            ...randHeader(),
+            Referer: 'http://finance.sina.com.cn/',
+          },
+        }
+      );
+      const stockList = codes.map((code) => {
+        const config = resolveSinaGlobalIndex(code);
+        const quote = config
+          ? parseSinaGlobalIndexQuote(response.data, config.quoteCode)
+          : undefined;
+        const symbol = code.replace(/^oi_/i, '').toUpperCase();
+        const unavailable = !config || !quote;
+        const optionalNumber = (value: number | undefined) =>
+          value === undefined ? '--' : formatNumber(value, 2, false);
+        return new LeekTreeItem(
+          {
             code,
-            name: item.f14,
-            price: formatNumber(item.f2, 2, false),
-            percent: formatNumber(item.f3, 2, false),
-            updown: formatNumber(item.f4, 2, false),
-            open: formatNumber(item.f17, 2, false),
-            yestclose: formatNumber(item.f18, 2, false),
-            high: formatNumber(item.f15, 2, false),
-            low: formatNumber(item.f16, 2, false),
-            volume: formatNumber(item.f5 || 0, 2),
-            amount: formatNumber(item.f6 || 0, 2),
+            name: quote?.name || config?.name || symbol,
+            price: optionalNumber(quote?.price),
+            percent: optionalNumber(quote?.percent),
+            updown: optionalNumber(quote?.updown),
+            open: optionalNumber(quote?.open),
+            yestclose: optionalNumber(quote?.yestclose),
+            high: optionalNumber(quote?.high),
+            low: optionalNumber(quote?.low),
+            volume:
+              quote?.volume === undefined ? '--' : formatNumber(quote.volume, 2),
+            amount: '--',
+            time: quote?.time,
             type: 'oi',
-            symbol,
+            symbol: config?.code || symbol,
             contextValue: 'overseaIndex',
             isStock: true,
             showLabel: this.showLabel,
             _itemType: TreeItemType.STOCK,
-          };
-          stockList.push(new LeekTreeItem(stockItem, this.context));
-        });
-
-        if (stockList.length > 0) {
-          this.overseaIndexCache = stockList;
-          return stockList;
-        }
-      }
+            isUpdated: !unavailable,
+          },
+          this.context
+        );
+      });
+      globalState.overseaIndexCount += stockList.length;
+      this.overseaIndexCache = stockList;
+      return stockList;
     } catch (err) {
-      Log.info('Oversea index Eastmoney API failed');
+      Log.error(`Oversea index Sina API failed: ${String(err)}`);
     }
 
-    Log.info('Oversea index APIs failed, using cache');
-    if (this.overseaIndexCache.length) {
-      globalState.overseaIndexCount += this.overseaIndexCache.length;
-      return this.overseaIndexCache;
+    Log.info('Oversea index Sina API failed, using cache');
+    const cachedItems = this.overseaIndexCache.filter((item) =>
+      codes.includes(item.info.code)
+    );
+    if (cachedItems.length) {
+      globalState.overseaIndexCount += cachedItems.length;
+      return cachedItems;
     }
     const unavailable = codes.map((code) => {
       const symbol = code.replace(/^oi_/, '').toUpperCase();
       return new LeekTreeItem(
         {
           code,
-          name: UNAVAILABLE_OVERSEA_INDEX_NAMES[symbol] || symbol,
+          name: resolveSinaGlobalIndex(code)?.name || symbol,
           price: '--',
           percent: '--',
           updown: '--',
@@ -1221,63 +1230,86 @@ export default class StockService extends LeekService {
   }
 
   // 美债收益率数据获取（十年期 / 二年期 / 三十年期等）
-  // 东方财富 secid = 171.{SYMBOL}，如 171.US10Y
   async getBondData(codes: string[]): Promise<LeekTreeItem[]> {
     if (!codes || codes.length === 0) return [];
-    const stockList: LeekTreeItem[] = [];
-
     try {
-      const eastmoneyData = await this.fetchEastmoneyUlist(
-        codes.map((c) => `171.${c.replace('bond_', '').toUpperCase()}`)
+      const quoteCodes = Array.from(
+        new Set(
+          codes
+            .map((code) => resolveSinaGlobalBond(code)?.quoteCode)
+            .filter((code): code is string => Boolean(code))
+        )
       );
-      if (eastmoneyData && eastmoneyData.length > 0) {
-        eastmoneyData.forEach((item: any) => {
-          const symbol = item.f12;
-          const code = `bond_${symbol}`;
-          globalState.bondCount += 1;
-
-          const stockItem: any = {
+      if (quoteCodes.length === 0) {
+        throw new Error('No supported Sina bond yield codes');
+      }
+      const response = await Axios.get(
+        `https://hq.sinajs.cn/list=${quoteCodes.join(',')}`,
+        {
+          responseType: 'arraybuffer',
+          transformResponse: [(data) => decode(data, 'GB18030')],
+          headers: {
+            ...randHeader(),
+            Referer: 'http://finance.sina.com.cn/',
+          },
+        }
+      );
+      const stockList = codes.map((code) => {
+        const config = resolveSinaGlobalBond(code);
+        const quote = config
+          ? parseSinaGlobalBondQuote(response.data, config.quoteCode)
+          : undefined;
+        const symbol = code.replace(/^bond_/i, '').toUpperCase();
+        const optionalNumber = (
+          value: number | undefined,
+          fixed = 3
+        ): string => (value === undefined ? '--' : formatNumber(value, fixed, false));
+        return new LeekTreeItem(
+          {
             code,
-            name: item.f14,
-            price: formatNumber(item.f2, 3, false),
-            percent: formatNumber(item.f3, 2, false),
-            updown: formatNumber(item.f4, 3, false),
-            open: formatNumber(item.f17, 3, false),
-            yestclose: formatNumber(item.f18, 3, false),
-            high: formatNumber(item.f15, 3, false),
-            low: formatNumber(item.f16, 3, false),
-            volume: formatNumber(typeof item.f5 === 'number' ? item.f5 : 0, 2),
-            amount: formatNumber(typeof item.f6 === 'number' ? item.f6 : 0, 2),
+            name: quote?.name || config?.name || symbol,
+            price: optionalNumber(quote?.price),
+            percent: optionalNumber(quote?.percent, 2),
+            updown: optionalNumber(quote?.updown),
+            open: optionalNumber(quote?.open),
+            yestclose: optionalNumber(quote?.yestclose),
+            high: optionalNumber(quote?.high),
+            low: optionalNumber(quote?.low),
+            volume: quote?.volume === undefined ? '--' : formatNumber(quote.volume, 2),
+            amount: '--',
+            time: quote?.time,
             type: 'bond',
-            symbol,
+            symbol: config?.code || symbol,
             contextValue: 'bond',
             isStock: true,
             showLabel: this.showLabel,
             _itemType: TreeItemType.STOCK,
-          };
-          stockList.push(new LeekTreeItem(stockItem, this.context));
-        });
-
-        if (stockList.length > 0) {
-          this.bondCache = stockList;
-          return stockList;
-        }
-      }
+            isUpdated: Boolean(config && quote),
+          },
+          this.context
+        );
+      });
+      globalState.bondCount += stockList.length;
+      this.bondCache = stockList;
+      return stockList;
     } catch (err) {
-      Log.info('Bond Eastmoney API failed');
+      Log.error(`Bond Sina API failed: ${String(err)}`);
     }
 
-    Log.info('Bond APIs failed, using cache');
-    if (this.bondCache.length) {
-      globalState.bondCount += this.bondCache.length;
-      return this.bondCache;
+    Log.info('Bond Sina API failed, using cache');
+    const cachedItems = this.bondCache.filter((item) =>
+      codes.includes(item.info.code)
+    );
+    if (cachedItems.length) {
+      globalState.bondCount += cachedItems.length;
+      return cachedItems;
     }
     const unavailable = codes.map((code) => {
       const symbol = code.replace(/^bond_/, '').toUpperCase();
       return new LeekTreeItem(
         {
           code,
-          name: UNAVAILABLE_BOND_NAMES[symbol] || symbol,
+          name: resolveSinaGlobalBond(code)?.name || symbol,
           price: '--',
           percent: '--',
           updown: '--',
@@ -1330,36 +1362,11 @@ export default class StockService extends LeekService {
     );
   }
 
-  // 美债收益率搜索（静态常见期限，东方财富 secid 前缀 171）
+  // 美债收益率搜索
   async getBondSuggestList(searchText = ''): Promise<QuickPickItem[]> {
-    const candidates = [
-      { symbol: 'US10Y', name: '美国10年期国债收益率' },
-      { symbol: 'US2Y', name: '美国2年期国债收益率' },
-      { symbol: 'US3M', name: '美国3月期国债收益率' },
-      { symbol: 'US6M', name: '美国6月期国债收益率' },
-      { symbol: 'US1Y', name: '美国1年期国债收益率' },
-      { symbol: 'US5Y', name: '美国5年期国债收益率' },
-      { symbol: 'US7Y', name: '美国7年期国债收益率' },
-      { symbol: 'US20Y', name: '美国20年期国债收益率' },
-      { symbol: 'US30Y', name: '美国30年期国债收益率' },
-    ];
-    const kw = searchText.trim().toLowerCase();
-    const matched = kw
-      ? candidates.filter(
-          (c) =>
-            c.name.includes(searchText) ||
-            c.symbol.toLowerCase().includes(kw) ||
-            '美债'.includes(searchText) ||
-            '国债'.includes(searchText) ||
-            searchText.includes('债') ||
-            searchText.includes('收益率') ||
-            searchText.includes('bond') ||
-            /10\s*年/.test(searchText)
-        )
-      : candidates;
-    return matched.map((c) => ({
-      label: `bond_${c.symbol} | ${c.name}`,
-      description: '美债收益率',
+    return searchSinaGlobalBonds(searchText).map((item) => ({
+      label: `bond_${item.code} | ${item.name}`,
+      description: '美债收益率（新浪）',
     }));
   }
 
@@ -1493,29 +1500,11 @@ export default class StockService extends LeekService {
 
   // 海外指数搜索（仅返回全球指数，排除股票/基金）
   async getOverseaIndexSuggestList(searchText = ''): Promise<QuickPickItem[]> {
-    if (!searchText) return [];
-    const result: QuickPickItem[] = [];
-    try {
-      const url = `https://searchapi.eastmoney.com/api/suggest/get?input=${encodeURIComponent(
-        searchText
-      )}&type=14&token=D43BF722C8E33BDC906FB84D85E326E8&count=10`;
-      const response = await Axios.get(url, { headers: randHeader() });
-      const data = response.data?.QuotationCodeTable?.Data;
-      if (!data) return result;
-      data.forEach((item: any) => {
-        const quoteId = String(item.QuoteID || '');
-        const isGlobalIndex = String(item.MktNum) === '100' || quoteId.startsWith('100.');
-        if (!isGlobalIndex) return;
-        if (item.SecurityTypeName && item.SecurityTypeName !== '指数') return;
-        result.push({
-          label: `oi_${item.Code} | ${item.Name}`,
-          description: '海外指数',
-        });
-      });
-      return result;
-    } catch (err) {
-      console.error('getOverseaIndexSuggestList error', err);
-      return [];
-    }
+    return searchSinaGlobalIndexes(searchText)
+      .slice(0, 15)
+      .map((item) => ({
+        label: `oi_${item.code} | ${item.name}`,
+        description: '海外指数（新浪）',
+      }));
   }
 }

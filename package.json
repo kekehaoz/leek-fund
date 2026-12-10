@@ -641,8 +641,10 @@
             "nf_IH0",
             "nf_IC0",
             "nf_IM0",
+            "hf_NQ",
             "hf_OIL",
             "hf_CHA50CFD",
+            "oi_NDX100",
             "oi_N225",
             "oi_KS11",
             "oi_TWII"

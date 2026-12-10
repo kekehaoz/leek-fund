@@ -1,6 +1,7 @@
 import momentTz = require('moment-timezone');
 
 export const US_MARKET_TIMEZONE = 'America/New_York';
+export const CME_INDEX_FUTURE_TIMEZONE = 'America/Chicago';
 
 export type UsMarketSession =
   | 'overnight'
@@ -75,6 +76,23 @@ export function isUsMarketOpen(
     return false;
   }
   return isTradingDay(getUsMarketTradeDate(time));
+}
+
+export function isCmeIndexFutureOpen(time: momentTz.Moment): boolean {
+  const centralTime = time.clone().tz(CME_INDEX_FUTURE_TIMEZONE);
+  const day = centralTime.day();
+  const minutes = centralTime.hour() * 60 + centralTime.minute();
+
+  if (day === 6 || (day === 0 && minutes < 17 * 60)) {
+    return false;
+  }
+  if (day === 0) {
+    return minutes >= 17 * 60;
+  }
+  if (day === 5) {
+    return minutes < 16 * 60;
+  }
+  return minutes < 16 * 60 || minutes >= 17 * 60;
 }
 
 export function getUsMarketSessionLabel(session: UsMarketSession): string {

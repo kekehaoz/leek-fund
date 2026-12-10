@@ -10,11 +10,26 @@ import {
 import {
 	getUsMarketSession,
 	getUsMarketTradeDate,
+	isCmeIndexFutureOpen,
 	isUsMarketOpen,
 	resolveUsExtendedPrice,
 	resolveUsPremarketPreviousClose,
 } from '../../shared/usQuote';
 import momentTz = require('moment-timezone');
+import { getStockMarketCategory } from '../../shared/utils';
+import { StockCategory } from '../../shared/typed';
+import {
+	getSinaGlobalIndexDetailUrl,
+	parseSinaGlobalIndexQuote,
+	resolveSinaGlobalIndex,
+	searchSinaGlobalIndexes,
+} from '../../shared/sinaGlobalIndex';
+import {
+	getSinaGlobalBondDetailUrl,
+	parseSinaGlobalBondQuote,
+	resolveSinaGlobalBond,
+	searchSinaGlobalBonds,
+} from '../../shared/sinaGlobalBond';
 // import * as myExtension from '../../extension';
 
 suite('Extension Test Suite', () => {
@@ -88,5 +103,86 @@ suite('Extension Test Suite', () => {
 			isUsMarketOpen(momentTz.tz('2026-12-07 20:30', 'America/New_York')),
 			false
 		);
+	});
+
+	test('uses the US market calendar for Nasdaq 100 and other US symbols', () => {
+		assert.equal(getStockMarketCategory('oi_NDX100'), StockCategory.US);
+		assert.equal(getStockMarketCategory('oi_ndx'), StockCategory.US);
+		assert.equal(getStockMarketCategory('usr_qqq'), StockCategory.US);
+	});
+
+	test('keeps Asian overseas indices on their regional calendar', () => {
+		assert.equal(getStockMarketCategory('oi_N225'), StockCategory.OverseaIndex);
+		assert.equal(getStockMarketCategory('oi_KS11'), StockCategory.OverseaIndex);
+	});
+
+	test('uses a 23-hour calendar for Nasdaq 100 futures', () => {
+		const at = (value: string) => momentTz.tz(value, 'America/Chicago');
+		assert.equal(getStockMarketCategory('hf_NQ'), StockCategory.USIndexFuture);
+		assert.equal(isCmeIndexFutureOpen(at('2026-12-06 16:59')), false);
+		assert.equal(isCmeIndexFutureOpen(at('2026-12-06 17:00')), true);
+		assert.equal(isCmeIndexFutureOpen(at('2026-12-07 15:59')), true);
+		assert.equal(isCmeIndexFutureOpen(at('2026-12-07 16:00')), false);
+		assert.equal(isCmeIndexFutureOpen(at('2026-12-07 17:00')), true);
+		assert.equal(isCmeIndexFutureOpen(at('2026-12-11 16:00')), false);
+		assert.equal(isCmeIndexFutureOpen(at('2026-12-12 12:00')), false);
+	});
+
+	test('maps overseas index codes to Sina quotes and preview pages', () => {
+		assert.equal(resolveSinaGlobalIndex('oi_NDX100')?.quoteCode, 'gb_ndx');
+		assert.equal(resolveSinaGlobalIndex('oi_N225')?.quoteCode, 'znb_NKY');
+		assert.equal(resolveSinaGlobalIndex('oi_KS11')?.detailCode, 'KOSPI');
+		assert.equal(
+			getSinaGlobalIndexDetailUrl('oi_N225'),
+			'https://finance.sina.com.cn/stock/globalindex/quotes/NKY'
+		);
+		assert.equal(
+			getSinaGlobalIndexDetailUrl('oi_NDX100'),
+			'https://stock.finance.sina.com.cn/usstock/quotes/.NDX.html'
+		);
+		assert.equal(
+			getSinaGlobalIndexDetailUrl('usr_inx'),
+			'https://stock.finance.sina.com.cn/usstock/quotes/.INX.html'
+		);
+		assert.ok(searchSinaGlobalIndexes('纳斯达克100').some((item) => item.code === 'NDX100'));
+	});
+
+	test('parses Sina US and global index quote formats', () => {
+		const usQuote = parseSinaGlobalIndexQuote(
+			'var hq_str_gb_ndx="纳斯达克100,26852.4388,0.60,2026-12-10 09:16:51,161.0620,26573.7129,26914.2632,26352.2650,31361.3691,22841.4180,1496154156,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,26691.3768";',
+			'gb_ndx'
+		);
+		assert.equal(usQuote?.price, 26852.4388);
+		assert.equal(usQuote?.yestclose, 26691.3768);
+		assert.equal(usQuote?.high, 26914.2632);
+
+		const globalQuote = parseSinaGlobalIndexQuote(
+			'var hq_str_znb_NKY="日经225,59813.82,458.83,0.77,2:12 AM,1759126320,2026-12-10,14:30:01,59722.32,59354.99,60446.61,59214.55,0";',
+			'znb_NKY'
+		);
+		assert.equal(globalQuote?.price, 59813.82);
+		assert.equal(globalQuote?.yestclose, 59354.99);
+		assert.equal(globalQuote?.time, '2026-12-10 14:30:01');
+	});
+
+	test('maps US Treasury yields to Sina quotes and preview pages', () => {
+		assert.equal(resolveSinaGlobalBond('bond_US10Y')?.quoteCode, 'globalbd_us10yt');
+		assert.equal(
+			getSinaGlobalBondDetailUrl('bond_US10Y'),
+			'https://stock.finance.sina.com.cn/forex/globalbd/us10yt.html'
+		);
+		assert.ok(searchSinaGlobalBonds('10年').some((item) => item.code === 'US10Y'));
+	});
+
+	test('parses Sina US Treasury yield quotes', () => {
+		const quote = parseSinaGlobalBondQuote(
+			'var hq_str_globalbd_us10yt="美国10年期国债,4.965,4.963,4.958,4.967,4.925,0,-0.0970,-0.0048,0,0,1796908800,2026-12-10,08:20:00,2036-11-15,5.000,1年2次,100.324,美国";',
+			'globalbd_us10yt'
+		);
+		assert.equal(quote?.price, 4.958);
+		assert.equal(quote?.open, 4.965);
+		assert.equal(quote?.yestclose, 4.963);
+		assert.equal(quote?.updown, -0.0048);
+		assert.equal(quote?.time, '2026-12-10 08:20:00');
 	});
 });

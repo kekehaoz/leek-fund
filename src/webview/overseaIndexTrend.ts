@@ -1,9 +1,9 @@
 import { ViewColumn } from 'vscode';
+import { getSinaGlobalIndexDetailUrl } from '../shared/sinaGlobalIndex';
 import ReusedWebviewPanel from './ReusedWebviewPanel';
 
 function overseaIndexTrend(code: string, name: string, stockCode: string) {
-  const symbol = stockCode.replace('oi_', '').toUpperCase();
-  const url = `https://quote.eastmoney.com/gb/zs${symbol}.html`;
+  const url = getSinaGlobalIndexDetailUrl(stockCode);
 
   const panel = ReusedWebviewPanel.create(
     'overseaIndexTrendWebview',

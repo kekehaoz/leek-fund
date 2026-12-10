@@ -1,11 +1,9 @@
 import { ViewColumn } from 'vscode';
+import { getSinaGlobalBondDetailUrl } from '../shared/sinaGlobalBond';
 import ReusedWebviewPanel from './ReusedWebviewPanel';
 
-// 美债收益率走势：嵌入东方财富 171.{SYMBOL} 行情页
 function bondTrend(code: string, name: string, stockCode: string) {
-  const symbol = stockCode.replace('bond_', '').toUpperCase();
-  // 东方财富 secid 为 171.{SYMBOL}，对应页面 https://quote.eastmoney.com/stock/171.{SYMBOL}.html
-  const url = `https://quote.eastmoney.com/stock/171.${symbol}.html`;
+  const url = getSinaGlobalBondDetailUrl(stockCode);
 
   const panel = ReusedWebviewPanel.create(
     'bondTrendWebview',

@@ -119,6 +119,7 @@ export enum StockCategory {
   Bond = '美债收益率',
   Future = 'CN Future',
   OverseaFuture = 'Oversea Future',
+  USIndexFuture = 'US Index Future',
   OverseaIndex = 'Oversea Index',
   Sector = 'BK Stock',
   NODATA = 'Not Support Stock',

@@ -7,7 +7,7 @@ import globalState from '../globalState';
 import { LeekFundConfig } from './leekConfig';
 import { LeekTreeItem } from './leekTreeItem';
 import { SortType, StockCategory } from './typed';
-import { isUsMarketOpen, US_MARKET_TIMEZONE } from './usQuote';
+import { isCmeIndexFutureOpen, isUsMarketOpen, US_MARKET_TIMEZONE } from './usQuote';
 import momentTz = require('moment-timezone');
 
 const stockTimes = allStockTimes();
@@ -292,6 +292,12 @@ export const isStockTime = () => {
   const delay = 5;
 
   for (let i = 0; i < markets.length; i++) {
+    if (markets[i] === StockCategory.USIndexFuture) {
+      if (isCmeIndexFutureOpen(momentTz())) {
+        return true;
+      }
+      continue;
+    }
     if (markets[i] === StockCategory.US) {
       const easternTime = momentTz().tz(US_MARKET_TIMEZONE);
       if (
@@ -344,27 +350,37 @@ export function allMarkets(): Array<string> {
 
   const stocks: Array<string> = LeekFundConfig.getConfig('data-lens.stocks');
   stocks.forEach((item: string) => {
-    let market = StockCategory.NODATA;
-    if (/^(sh|sz|bj)/.test(item)) {
-      market = StockCategory.A;
-    } else if (/^(hk)/.test(item)) {
-      market = StockCategory.HK;
-    } else if (/^(usr_)/.test(item)) {
-      market = StockCategory.US;
-    } else if (/^(nf_)/.test(item)) {
-      market = StockCategory.Future;
-    } else if (/^[A-Z]+/.test(item)) {
-      market = StockCategory.Future;
-    } else if (/^(hf_)/.test(item)) {
-      market = StockCategory.OverseaFuture;
-    } else if (/^(oi_)/.test(item)) {
-      market = StockCategory.OverseaIndex;
-    }
+    const market = getStockMarketCategory(item);
     if (!result.includes(market)) {
       result.push(market);
     }
   });
   return result;
+}
+
+export function getStockMarketCategory(code: string): StockCategory {
+  if (/^(sh|sz|bj)/.test(code)) {
+    return StockCategory.A;
+  }
+  if (/^(hk)/.test(code)) {
+    return StockCategory.HK;
+  }
+  if (/^(usr_)/.test(code) || /^oi_(NDX|NDX100)$/i.test(code)) {
+    return StockCategory.US;
+  }
+  if (/^(nf_)/.test(code) || /^[A-Z]+/.test(code)) {
+    return StockCategory.Future;
+  }
+  if (/^hf_NQ$/i.test(code)) {
+    return StockCategory.USIndexFuture;
+  }
+  if (/^(hf_)/.test(code)) {
+    return StockCategory.OverseaFuture;
+  }
+  if (/^(oi_)/.test(code)) {
+    return StockCategory.OverseaIndex;
+  }
+  return StockCategory.NODATA;
 }
 
 export function allStockTimes(): Map<string, { tz: string; span: Array<number> }> {
@@ -374,7 +390,7 @@ export function allStockTimes(): Map<string, { tz: string; span: Array<number> }
   stocks.set(StockCategory.US, { tz: US_MARKET_TIMEZONE, span: [21, 20] });
   stocks.set(StockCategory.Future, { tz: 'Asia/Shanghai', span: [21, 15] });
   stocks.set(StockCategory.OverseaFuture, { tz: 'Asia/Shanghai', span: [9, 7] });
-  // 日经 / KOSPI / 台指：覆盖东京时区交易时段
+  // 日经 / KOSPI / 台指：覆盖亚洲市场交易时段
   stocks.set(StockCategory.OverseaIndex, { tz: 'Asia/Tokyo', span: [9, 16] });
   return stocks;
 }
