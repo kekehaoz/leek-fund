@@ -3,10 +3,15 @@ import * as assert from 'assert';
 // You can import and use all API from the 'vscode' module
 // as well as import your extension to test it
 import * as vscode from 'vscode';
+import Axios from 'axios';
 import {
 	calculateEma,
 	calculateZhiXingTrendLines,
 } from '../../shared/trendLines';
+import { getTencentAStockVolumeRatios, parseTencentAStockVolumeRatios } from '../../shared/tencentStock';
+import globalState from '../../globalState';
+import { DEFAULT_LABEL_FORMAT } from '../../shared/constant';
+import { LeekTreeItem } from '../../shared/leekTreeItem';
 import {
 	getUsMarketSession,
 	getUsMarketTradeDate,
@@ -55,6 +60,68 @@ suite('Extension Test Suite', () => {
 
 	test('does not publish a yellow line without 114 closes', () => {
 		assert.equal(calculateZhiXingTrendLines(Array(113).fill(10)).yellowLine, null);
+	});
+
+	test('reads Tencent volume ratios and rejects unavailable values', () => {
+		const quote = (ratio: string) => {
+			const fields = Array(50).fill('');
+			fields[49] = ratio;
+			return fields;
+		};
+		const ratios = parseTencentAStockVolumeRatios({
+			sh688025: quote('0.73'),
+			sh688143: quote('1.17'),
+			sz000001: quote('0'),
+			bj430047: quote('-1'),
+			sh600000: quote(''),
+			sh600001: quote('invalid'),
+		}, ['sh688025', 'sh688143', 'sz000001', 'bj430047', 'sh600000', 'sh600001', 'sh600002']);
+		assert.deepStrictEqual(ratios, { sh688025: '0.73', sh688143: '1.17', sz000001: '0.00' });
+		assert.throws(() => parseTencentAStockVolumeRatios(null, ['sh688025']));
+	});
+
+	test('requests A-share ratios in one Tencent quote batch', async () => {
+		const previousAdapter = Axios.defaults.adapter;
+		try {
+			Axios.defaults.adapter = async (config) => {
+				assert.equal(config.url, 'https://qt.gtimg.cn/');
+				assert.deepStrictEqual(config.params, { q: 'sh688025,sh688143', fmt: 'json' });
+				const quote = Array(50).fill('');
+				quote[49] = '0.73';
+				return {
+					config, status: 200, statusText: 'OK', headers: {},
+					data: Buffer.from(JSON.stringify({ sh688025: quote })),
+				};
+			};
+			assert.deepStrictEqual(await getTencentAStockVolumeRatios(['sh688025', 'sh688143']), {
+				sh688025: '0.73',
+			});
+		} finally {
+			Axios.defaults.adapter = previousAdapter;
+		}
+	});
+
+	test('shows A-share volume ratio before trend lines with default and simple custom labels', () => {
+		const previousFormat = globalState.labelFormat;
+		try {
+			for (const sidebarStockLabelFormat of [
+				DEFAULT_LABEL_FORMAT.sidebarStockLabelFormat,
+				'${name}',
+				'${name} ${volumeRatio5}',
+			]) {
+				globalState.labelFormat = { ...previousFormat, sidebarStockLabelFormat };
+				const info = {
+					code: 'sh600000', name: 'Test', percent: '1', price: '10',
+					showLabel: true, isStock: true, volumeRatio5: '1.23',
+				};
+				const label = new LeekTreeItem(info, undefined).label as string;
+				assert.equal((label.match(/1\.23/g) || []).length, 1);
+				assert.ok(label.indexOf('1.23') < label.indexOf('⚪'));
+				assert.ok(!String(new LeekTreeItem({ ...info, code: 'usr_test' }, undefined).label).includes('1.23'));
+			}
+		} finally {
+			globalState.labelFormat = previousFormat;
+		}
 	});
 
 	test('uses the regular close when SINA premarket previous close is zero', () => {

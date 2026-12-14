@@ -19,7 +19,7 @@ import { LeekService } from './leekService';
 import moment = require('moment');
 import momentTz = require('moment-timezone');
 import Log from '../shared/log';
-import { getTencentHKStockData, searchStockList } from '../shared/tencentStock';
+import { getTencentAStockVolumeRatios, getTencentHKStockData, searchStockList } from '../shared/tencentStock';
 import { fetchRecentQfqTradeDataForAi } from '../shared/aiStockHistoryData';
 import { fetchSinaSectors } from '../shared/sinaSector';
 import { calculateZhiXingTrendLines } from '../shared/trendLines';
@@ -437,7 +437,12 @@ export default class StockService extends LeekService {
       .map((code) => code.replace('.', '$')) // 新浪接口中点号替换为$
       .join(',')}`;
     try {
-      const resp = await Axios.get(url, {
+      const ratioCodes = codes.map((code) => code.toLowerCase()).filter((code) => /^(sh|sz|bj)\d{6}$/.test(code));
+      const ratioPromise = getTencentAStockVolumeRatios(ratioCodes).catch((err): Record<string, string> => {
+        Log.info('Tencent volume ratio request failed', err);
+        return {};
+      });
+      const [resp, volumeRatios] = await Promise.all([Axios.get(url, {
         // axios 乱码解决
         responseType: 'arraybuffer',
         transformResponse: [
@@ -450,7 +455,7 @@ export default class StockService extends LeekService {
           ...randHeader(),
           Referer: 'http://finance.sina.com.cn/',
         },
-      });
+      }), ratioPromise]);
       if (/FAILED/.test(resp.data)) {
         if (codes.length === 1) {
           window.showErrorMessage(
@@ -551,6 +556,7 @@ export default class StockService extends LeekService {
                   low: formatNumber(low, fixedNumber, false),
                   high: formatNumber(high, fixedNumber, false),
                   volume: formatNumber(params[8], 2),
+                  volumeRatio5: volumeRatios[code.toLowerCase()] ?? '--',
                   amount: formatNumber(params[9], 2),
                   time: `${params[30]} ${params[31]}`,
                   percent: '',

@@ -96,6 +96,7 @@ export interface FundInfo {
   ma10dev?: string; // MA10 偏离度
   ma20dev?: string; // MA20 偏离度
   ma30dev?: string; // MA30 偏离度
+  volumeRatio5?: string; // 前5个交易日的量比
   whiteLine?: string; // 知行趋势线白线
   yellowLine?: string; // 知行趋势线黄线
   whiteLineDev?: string; // 当前价相对知行白线的偏离度

@@ -58,6 +58,7 @@ export class LeekTreeItem extends TreeItem {
       ma10dev = '',
       ma20dev = '',
       ma30dev = '',
+      volumeRatio5 = '--',
       whiteLine = '--',
       yellowLine = '--',
       whiteLineDev = '',
@@ -183,6 +184,8 @@ export class LeekTreeItem extends TreeItem {
                   ma10dev,
                   ma20dev,
                   ma30dev,
+                  volumeRatio5: isAStock ? volumeRatio5 : '',
+                  volumeRatio5Label: isAStock ? ` 量比「${volumeRatio5}」` : '',
                   whiteLine: isAStock ? whiteLine : '',
                   yellowLine: isAStock ? yellowLine : '',
                   whiteLineDev: isAStock ? whiteLineDev : '',
@@ -193,6 +196,9 @@ export class LeekTreeItem extends TreeItem {
             text += ` 「${ma5} ${ma5dev}」「${ma10} ${ma10dev}」「${ma20} ${ma20dev}」「${ma30} ${ma30dev}」`;
           }
           if (isAStock && !hasTrendPlaceholders) {
+            if (!/\$\{\s*(volumeRatio5|volumeRatio5Label)\s*(\||\})/i.test(stockLabelTemplate)) {
+              text += ` 量比「${volumeRatio5}」`;
+            }
             text += ` ⚪「${whiteLine} ${whiteLineDev}」 🟡「${yellowLine} ${yellowLineDev}」`;
           }
         }
