@@ -101,9 +101,11 @@ suite('Extension Test Suite', () => {
 		}
 	});
 
-	test('shows A-share volume ratio before trend lines with default and simple custom labels', () => {
+	test('shows A-share volume ratio before MA5 with default and simple custom labels', () => {
 		const previousFormat = globalState.labelFormat;
+		const previousMaLineValueShow = globalState.stockMaLineValueShow;
 		try {
+			globalState.stockMaLineValueShow = true;
 			for (const sidebarStockLabelFormat of [
 				DEFAULT_LABEL_FORMAT.sidebarStockLabelFormat,
 				'${name}',
@@ -112,15 +114,17 @@ suite('Extension Test Suite', () => {
 				globalState.labelFormat = { ...previousFormat, sidebarStockLabelFormat };
 				const info = {
 					code: 'sh600000', name: 'Test', percent: '1', price: '10',
-					showLabel: true, isStock: true, volumeRatio5: '1.23',
+					showLabel: true, isStock: true, volumeRatio5: '1.23', ma5: '77.77',
 				};
 				const label = new LeekTreeItem(info, undefined).label as string;
 				assert.equal((label.match(/1\.23/g) || []).length, 1);
-				assert.ok(label.indexOf('1.23') < label.indexOf('⚪'));
+				assert.ok(label.indexOf('77.77') > label.indexOf('1.23'));
+				assert.ok(label.indexOf('⚪') > label.indexOf('77.77'));
 				assert.ok(!String(new LeekTreeItem({ ...info, code: 'usr_test' }, undefined).label).includes('1.23'));
 			}
 		} finally {
 			globalState.labelFormat = previousFormat;
+			globalState.stockMaLineValueShow = previousMaLineValueShow;
 		}
 	});
 

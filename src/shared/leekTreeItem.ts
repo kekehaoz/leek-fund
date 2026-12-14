@@ -192,13 +192,14 @@ export class LeekTreeItem extends TreeItem {
                   yellowLineDev: isAStock ? yellowLineDev : '',
                 }
               );
+          if (isAStock && !hasTrendPlaceholders &&
+              !/\$\{\s*(volumeRatio5|volumeRatio5Label)\s*(\||\})/i.test(stockLabelTemplate)) {
+            text += ` 量比「${volumeRatio5}」`;
+          }
           if (!isSectorStock && globalState.stockMaLineValueShow && !hasTrendPlaceholders) {
             text += ` 「${ma5} ${ma5dev}」「${ma10} ${ma10dev}」「${ma20} ${ma20dev}」「${ma30} ${ma30dev}」`;
           }
           if (isAStock && !hasTrendPlaceholders) {
-            if (!/\$\{\s*(volumeRatio5|volumeRatio5Label)\s*(\||\})/i.test(stockLabelTemplate)) {
-              text += ` 量比「${volumeRatio5}」`;
-            }
             text += ` ⚪「${whiteLine} ${whiteLineDev}」 🟡「${yellowLine} ${yellowLineDev}」`;
           }
         }
